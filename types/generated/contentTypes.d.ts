@@ -622,11 +622,13 @@ export interface ApiOfferOffer extends Struct.CollectionTypeSchema {
     >;
     installmentsCount: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<3>;
     itinerary: Schema.Attribute.Component<'itinerary.day', true>;
+    lastMinute: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<'oneToMany', 'api::offer.offer'> &
       Schema.Attribute.Private;
     maxParticipants: Schema.Attribute.Integer & Schema.Attribute.Required;
     occupiedSeats: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
+    originalPrice: Schema.Attribute.Decimal;
     participants: Schema.Attribute.Relation<
       'manyToMany',
       'plugin::users-permissions.user'
