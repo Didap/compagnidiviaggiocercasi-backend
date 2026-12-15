@@ -277,12 +277,26 @@ export default {
       }
     };
 
-    // Idempotent: le route custom di moderazione recensioni (publish/unpublish)
+    // Aggiunge un permesso a un ruolo se manca (idempotente).
+    const ensurePermission = async (role: any, action: string) => {
+      const existing = await strapi.db.query('plugin::users-permissions.permission').findOne({
+        where: { action, role: role.id }
+      });
+      if (!existing) {
+        await strapi.db.query('plugin::users-permissions.permission').create({
+          data: { action, role: role.id }
+        });
+        console.log(`[Bootstrap] Granted permission ${action} to role "${role.name}"`);
+      }
+    };
+
+    // Idempotent: le route custom di moderazione recensioni (lista, publish/unpublish)
     // sono riservate al ruolo users-permissions 'admin', come le campagne newsletter.
     const grantReviewModerationToAdmin = async () => {
       const moderationActions = [
         'api::review.review.publish',
         'api::review.review.unpublish',
+        'api::review.review.moderation',
       ];
 
       try {
@@ -296,15 +310,7 @@ export default {
         }
 
         for (const action of moderationActions) {
-          const existing = await strapi.db.query('plugin::users-permissions.permission').findOne({
-            where: { action, role: adminRole.id }
-          });
-          if (!existing) {
-            await strapi.db.query('plugin::users-permissions.permission').create({
-              data: { action, role: adminRole.id }
-            });
-            console.log(`[Bootstrap] Granted permission ${action} to role "${adminRole.name}"`);
-          }
+          await ensurePermission(adminRole, action);
         }
       } catch (err: any) {
         console.warn('[Bootstrap] Failed to grant review moderation permissions:', err.message);
@@ -341,6 +347,44 @@ export default {
       }
     };
 
+    // Idempotent: le recensioni si lasciano dalla pagina del viaggio anche senza
+    // account (restano bozze finché l'admin non le approva).
+    const allowPublicReviews = async () => {
+      try {
+        const publicRole = await strapi.db.query('plugin::users-permissions.role').findOne({
+          where: { type: 'public' }
+        });
+        if (publicRole) await ensurePermission(publicRole, 'api::review.review.create');
+      } catch (err: any) {
+        console.warn('[Bootstrap] Failed to allow public reviews:', err.message);
+      }
+    };
+
+    // Una tantum: le recensioni create prima del campo "verified" richiedevano
+    // un utente partecipante, quindi sono verificate.
+    const backfillVerifiedReviews = async () => {
+      try {
+        const store = strapi.store({ type: 'core', name: 'seed' });
+        if (await store.get({ key: 'reviewsVerifiedBackfilled' })) return;
+
+        const legacy = await strapi.db.query('api::review.review').findMany({
+          where: { verified: { $null: true }, user: { id: { $notNull: true } } },
+          select: ['id'],
+        });
+        if (legacy.length > 0) {
+          await strapi.db.query('api::review.review').updateMany({
+            where: { id: { $in: legacy.map((r: any) => r.id) } },
+            data: { verified: true },
+          });
+        }
+
+        await store.set({ key: 'reviewsVerifiedBackfilled', value: true });
+        console.log(`[Backfill] Reviews: marked ${legacy.length} as verified.`);
+      } catch (err: any) {
+        console.error('[Backfill] Verified reviews backfill failed:', err.message);
+      }
+    };
+
     // Run seed only once (first deploy), after 10s delay
     setTimeout(async () => {
       try {
@@ -360,6 +404,8 @@ export default {
         await ensureOwnBookingsPermissions();
         await restrictNewsletterCampaignToAdmin();
         await grantReviewModerationToAdmin();
+        await allowPublicReviews();
+        await backfillVerifiedReviews();
         await backfillNewsletterTokens();
       } catch (err: any) {
         console.error('[Seed] Error during permission seeding:', err.message);

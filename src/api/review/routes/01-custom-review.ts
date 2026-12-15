@@ -10,6 +10,15 @@ export default {
             },
         },
         {
+            method: 'GET',
+            path: '/reviews/moderation',
+            handler: 'review.moderation',
+            config: {
+                policies: [],
+                middlewares: [],
+            },
+        },
+        {
             method: 'PUT',
             path: '/reviews/:id/publish',
             handler: 'review.publish',

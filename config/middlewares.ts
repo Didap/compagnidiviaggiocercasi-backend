@@ -27,4 +27,5 @@ export default [
   'strapi::session',
   'strapi::favicon',
   'strapi::public',
+  'global::strip-draft-status',
 ];

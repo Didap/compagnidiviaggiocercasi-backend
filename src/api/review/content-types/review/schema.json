@@ -28,6 +28,10 @@
         "travelPeriod": {
             "type": "string"
         },
+        "verified": {
+            "type": "boolean",
+            "default": false
+        },
         "trip": {
             "type": "relation",
             "relation": "manyToOne",
